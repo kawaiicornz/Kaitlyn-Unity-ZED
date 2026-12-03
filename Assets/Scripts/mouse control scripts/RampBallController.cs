@@ -13,7 +13,12 @@ using UnityEngine;
 public class RampBallController : MonoBehaviour
 {
     [Header("Target (drag the temporary object here)")]
-    public Transform target;
+    public Transform target;               // if set, this is followed (takes priority over the tag search below)
+
+    [Header("Body tracking (used when Target is empty)")]
+    public bool findPlayerByTag = true;    // follow the object tagged below (e.g. the ZED-tracked player)
+    public string playerTag = "Player";
+    public float targetSmoothTime = 0.1f;  // seconds of smoothing on the tracked Z (0 = none); Play mode only
 
     [Header("Target Z range")]
     public float zAtTopOfRamp = -4f;       // target z when ball is at the top
@@ -75,6 +80,42 @@ public class RampBallController : MonoBehaviour
     bool hitPlatform;     // true once the ball has landed on top of the platform this round
     LineRenderer path;    // white line drawn along the ball's flight (created in Play mode)
 
+    Transform activeTarget;   // whatever is being followed right now (Target, or the tagged player)
+    float smoothedZ;
+    float zVelocity;
+    bool smoothedInit;
+
+    /// <summary>The object currently driving the ball (null if nobody is tracked).</summary>
+    public Transform CurrentTarget
+    {
+        get { ResolveTarget(); return activeTarget; }
+    }
+
+    void ResolveTarget()
+    {
+        // An explicitly assigned Target always wins (e.g. the temporary sphere).
+        if (target != null && target.gameObject.activeInHierarchy)
+        {
+            activeTarget = target;
+            return;
+        }
+
+        if (findPlayerByTag && Application.isPlaying)
+        {
+            // Keep following the same tracked object while it still exists.
+            if (activeTarget != null && activeTarget.gameObject.activeInHierarchy) return;
+
+            GameObject found = null;
+            try { found = GameObject.FindWithTag(playerTag); }
+            catch (UnityException) { /* the tag doesn't exist in this project */ }
+
+            activeTarget = found != null ? found.transform : null;
+            return;
+        }
+
+        activeTarget = null;
+    }
+
     // Platform snapshot taken at launch
     float platMinX, platMaxX, platTop, floorY;
 
@@ -111,6 +152,7 @@ public class RampBallController : MonoBehaviour
     public void ResetBall()
     {
         state = State.Following;
+        smoothedInit = false;   // snap to the player's current position when following resumes
         ClearPath();
         CaptureColor();
         if (ballRenderer != null) ballRenderer.material.color = originalColor;
@@ -215,7 +257,8 @@ public class RampBallController : MonoBehaviour
     {
         if (state == State.Following)
         {
-            if (target == null) return;
+            ResolveTarget();
+            if (activeTarget == null) return;   // nobody tracked: the ball just holds its position
             Follow();
         }
         else if (Application.isPlaying)
@@ -236,7 +279,22 @@ public class RampBallController : MonoBehaviour
     void Follow()
     {
         // 0 = top of ramp, 1 = bottom. InverseLerp clamps at the ends.
-        float t = Mathf.InverseLerp(zAtTopOfRamp, zAtBottomOfRamp, target.position.z);
+        float z = activeTarget.position.z;
+
+        // Smooth out jitter from body tracking (Play mode only, so dragging in Edit mode stays direct).
+        if (Application.isPlaying && targetSmoothTime > 0f)
+        {
+            if (!smoothedInit)
+            {
+                smoothedZ = z;
+                zVelocity = 0f;
+                smoothedInit = true;
+            }
+            smoothedZ = Mathf.SmoothDamp(smoothedZ, z, ref zVelocity, targetSmoothTime);
+            z = smoothedZ;
+        }
+
+        float t = Mathf.InverseLerp(zAtTopOfRamp, zAtBottomOfRamp, z);
         Vector2 xy = Vector2.Lerp(rampTop, rampBottom, t);
         Vector3 p = transform.position;
         p.x = xy.x;

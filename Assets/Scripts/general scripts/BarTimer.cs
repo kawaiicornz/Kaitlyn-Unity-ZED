@@ -189,7 +189,7 @@ public class BarTimer : MonoBehaviour
     // True once the player has been outside the zone, then stepped in and stayed for Zone Hold Seconds.
     bool ZoneHoldCompleted()
     {
-        Transform p = player != null ? player : (ball != null ? ball.target : null);
+        Transform p = player != null ? player : (ball != null ? ball.CurrentTarget : null);
         if (p == null) return false;
 
         if (!IsInsideZone(p.position))
