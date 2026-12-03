@@ -247,7 +247,7 @@ Transform:
   m_GameObject: {fileID: 657510192}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.895, y: -0.347, z: -2.17}
+  m_LocalPosition: {x: -0.23, y: -0.347, z: -1.74}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -311,7 +311,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: a8d14ff2754167b44b046bc2b4b444da, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -682,7 +682,7 @@ MonoBehaviour:
   player: {fileID: 657510193}
   zoneHoldSeconds: 1
   platformRoot: {fileID: 0}
-  platformMinX: -2.3
+  platformMinX: -1
   platformMaxX: 1.8
   allowSpaceReset: 0
   fullColor: {r: 0, g: 1, b: 0, a: 1}
@@ -1060,8 +1060,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 972513746}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.585357, y: -0.3966827, z: -0.3966827, w: -0.585357}
-  m_LocalPosition: {x: 1.6984966, y: 1.4829172, z: -4.62}
+  m_LocalRotation: {x: -0.06853461, y: -0.7037777, z: -0.7037777, w: -0.06853461}
+  m_LocalPosition: {x: 1.606269, y: 1.3334551, z: -4.62}
   m_LocalScale: {x: 0.2, y: 0.014973, z: 0.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1079,7 +1079,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 51e75060b66eb85458698f3dadff589b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RampBallController
-  target: {fileID: 657510193}
+  target: {fileID: 0}
   zAtTopOfRamp: -4
   zAtBottomOfRamp: -1.1
   rampTop: {x: 2.091, y: 2.119}
@@ -2114,7 +2114,7 @@ Transform:
   m_GameObject: {fileID: 2013875299}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.141, y: 0.994, z: -4.62}
+  m_LocalPosition: {x: 0.01, y: -0.02, z: -2.184}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2334,7 +2334,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 466544839931444937, guid: 5fe2d034af8dc834eb9fd40edfa50711, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -1.39
+      value: -1
       objectReference: {fileID: 0}
     - target: {fileID: 466544839931444937, guid: 5fe2d034af8dc834eb9fd40edfa50711, type: 3}
       propertyPath: m_LocalPosition.y
