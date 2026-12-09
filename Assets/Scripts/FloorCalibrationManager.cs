@@ -33,15 +33,21 @@ public class FloorCalibrationManager : MonoBehaviour
     public float holdSeconds = 2f;          // how long the person must stand still on a dot
     public float stillRadius = 0.08f;       // movement allowed while "standing still" (meters)
     public float minMoveBetweenDots = 0.4f; // must walk this far from the last dot before the next capture starts
+    public float glitchGraceSeconds = 0.6f; // tracking glitches shorter than this don't restart the hold timer
 
     [Header("Tracking")]
     public string playerTag = "Player";
     public string dotLayerName = "Calibration"; // optional layer, so the projector camera shows only the dots
 
+    public enum TrackedPoint { Feet, Hips }
+    public TrackedPoint trackedPoint = TrackedPoint.Feet;  // Hips is steadier if the foot joints are very jittery
+    public float filterSmoothTime = 0.12f;                 // smoothing of the tracked position in seconds (0 = none)
+
     [Header("After calibration")]
     public bool saveOnComplete = true;
     public float followerDiameter = 0.25f;
-    public float followSmoothTime = 0.08f;
+    public float followSmoothTime = 0.25f;
+    public float followMaxSpeed = 4f;       // meters per second: the dot can't leap faster than this
 
     [Header("Colors")]
     public Color pendingColor = new Color(0.45f, 0.45f, 0.45f);
@@ -76,6 +82,15 @@ public class FloorCalibrationManager : MonoBehaviour
     Vector2 attemptAnchor;
     float attemptTime;
     readonly List<Vector2> samples = new List<Vector2>();
+    float outlierTime;
+
+    // Position filter: median of the last 5 readings (removes spikes), then smoothing
+    readonly Vector2[] medBuf = new Vector2[5];
+    readonly float[] tmpA = new float[5];
+    int medIdx, medCount;
+    Vector2 smoothedPos, smoothedVel;
+    bool smoothInit;
+    float lostTime;
 
     // Fit
     FloorCalibrationData data;
@@ -177,7 +192,18 @@ public class FloorCalibrationManager : MonoBehaviour
     {
         HandleKeys();
 
-        haveNow = TryGetFoot(out trackedNow);
+        Vector2 raw;
+        haveNow = TryGetFoot(out raw);
+        if (haveNow)
+        {
+            trackedNow = Filter(raw);
+            lostTime = 0f;
+        }
+        else
+        {
+            lostTime += Time.deltaTime;
+            if (lostTime > 1f) ResetFilter();   // person gone for a while: start fresh when they return
+        }
 
         if (!complete) UpdateCapture();
         else UpdateFollower();
@@ -188,9 +214,17 @@ public class FloorCalibrationManager : MonoBehaviour
 
     void UpdateCapture()
     {
-        if (!haveNow || current >= dots.Count)
+        if (current >= dots.Count)
         {
             ResetAttempt();
+            return;
+        }
+
+        // A brief tracking dropout pauses the hold instead of restarting it.
+        if (!haveNow)
+        {
+            outlierTime += Time.deltaTime;
+            if (outlierTime > glitchGraceSeconds) ResetAttempt();
             return;
         }
 
@@ -205,17 +239,23 @@ public class FloorCalibrationManager : MonoBehaviour
             }
         }
 
-        // Standing still = staying within stillRadius of where this attempt started.
-        if (!attemptActive || Vector2.Distance(trackedNow, attemptAnchor) > stillRadius)
-        {
-            attemptActive = true;
-            attemptAnchor = trackedNow;
-            attemptTime = 0f;
-            samples.Clear();
-        }
+        if (!attemptActive) StartAttempt(trackedNow);
 
-        attemptTime += Time.deltaTime;
-        samples.Add(trackedNow);
+        if (Vector2.Distance(trackedNow, attemptAnchor) <= stillRadius)
+        {
+            // Standing still: the hold timer runs and the reference point follows slowly.
+            outlierTime = 0f;
+            attemptTime += Time.deltaTime;
+            samples.Add(trackedNow);
+            attemptAnchor = Vector2.Lerp(attemptAnchor, trackedNow, 0.1f);
+        }
+        else
+        {
+            // Moved or glitched: the timer pauses. Only a longer disturbance restarts the hold.
+            outlierTime += Time.deltaTime;
+            if (outlierTime > glitchGraceSeconds) StartAttempt(trackedNow);
+            return;
+        }
 
         if (attemptTime >= holdSeconds) RecordCurrent();
     }
@@ -247,7 +287,54 @@ public class FloorCalibrationManager : MonoBehaviour
     {
         attemptActive = false;
         attemptTime = 0f;
+        outlierTime = 0f;
         samples.Clear();
+    }
+
+    void StartAttempt(Vector2 pos)
+    {
+        attemptActive = true;
+        attemptAnchor = pos;
+        attemptTime = 0f;
+        outlierTime = 0f;
+        samples.Clear();
+    }
+
+    // ---------------------------------------------------------------- position filter
+
+    Vector2 Filter(Vector2 raw)
+    {
+        // Median of the last 5 readings throws out sudden one-off jumps.
+        medBuf[medIdx] = raw;
+        medIdx = (medIdx + 1) % medBuf.Length;
+        medCount = Mathf.Min(medCount + 1, medBuf.Length);
+
+        Vector2 med = new Vector2(Median(0), Median(1));
+
+        if (filterSmoothTime <= 0f) return med;
+
+        if (!smoothInit)
+        {
+            smoothedPos = med;
+            smoothedVel = Vector2.zero;
+            smoothInit = true;
+        }
+        smoothedPos = Vector2.SmoothDamp(smoothedPos, med, ref smoothedVel, filterSmoothTime);
+        return smoothedPos;
+    }
+
+    float Median(int axis)
+    {
+        for (int i = 0; i < medCount; i++) tmpA[i] = axis == 0 ? medBuf[i].x : medBuf[i].y;
+        Array.Sort(tmpA, 0, medCount);
+        return tmpA[medCount / 2];
+    }
+
+    void ResetFilter()
+    {
+        medIdx = 0;
+        medCount = 0;
+        smoothInit = false;
     }
 
     // ---------------------------------------------------------------- fitting
@@ -335,7 +422,7 @@ public class FloorCalibrationManager : MonoBehaviour
             followerTf.position = target;
             followerVel = Vector3.zero;
         }
-        followerTf.position = Vector3.SmoothDamp(followerTf.position, target, ref followerVel, followSmoothTime);
+        followerTf.position = Vector3.SmoothDamp(followerTf.position, target, ref followerVel, followSmoothTime, followMaxSpeed);
     }
 
     // ---------------------------------------------------------------- visuals
@@ -591,6 +678,33 @@ public class FloorCalibrationManager : MonoBehaviour
     void FindFeet(GameObject player)
     {
         feet.Clear();
+
+        // Optional: track the hips instead of the feet (steadier when the foot joints jitter a lot).
+        if (trackedPoint == TrackedPoint.Hips)
+        {
+            Animator hipAnim = player.GetComponentInChildren<Animator>();
+            if (hipAnim != null && hipAnim.isHuman)
+            {
+                Transform hips = hipAnim.GetBoneTransform(HumanBodyBones.Hips);
+                if (hips != null)
+                {
+                    feet.Add(hips);
+                    footSource = "hip bone";
+                    return;
+                }
+            }
+
+            foreach (Transform t in player.GetComponentsInChildren<Transform>())
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.Contains("pelvis") || n.Contains("hip")) feet.Add(t);
+            }
+            if (feet.Count > 0)
+            {
+                footSource = "joints named hip/pelvis (" + feet.Count + ")";
+                return;
+            }
+        }
 
         // 1) Humanoid avatar: use the real foot bones.
         Animator anim = player.GetComponentInChildren<Animator>();
