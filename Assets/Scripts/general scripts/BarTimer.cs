@@ -54,6 +54,22 @@ public class BarTimer : MonoBehaviour
     bool zoneArmed;                        // true once the player has been outside the zone since the message appeared
     float zoneTimer;
 
+    [Header("Hourglass flip (during the zone hold)")]
+    public Transform hourglassPlane;       // the plane to flip; leave empty to use the Hourglass Video's object
+    public Camera viewCamera;              // the camera the flip is seen from; leave empty to use the Main Camera
+    public bool flipClockwise = true;      // direction as seen by the camera
+
+    float flipProgress;                    // 0 = upright, 1 = turned 180 degrees
+    Quaternion planeStartRot = Quaternion.identity;
+    Vector3 planeStartPos;
+    Vector3 flipCenter;                    // the middle of the picture, which the plane turns around
+
+    [Tooltip("Nudges the point the hourglass turns around, in world units as the camera sees it (right, up). " +
+             "Use it if the drawing sits slightly off-center within its frame.")]
+    public Vector2 pictureCenterOffset = new Vector2(0.018f, -0.018f);
+    bool waitingForUpright;                // flipped plane is held until the video shows its first frame
+    float uprightWait;
+
     [Header("Platform respawn (after a hit)")]
     public Transform platformRoot;         // optional: the object to move. Leave empty to move the ball's Platform collider object
     public float platformMinX = -2.42f;    // random range for the platform's center x
@@ -111,6 +127,14 @@ public class BarTimer : MonoBehaviour
         tooLowMessage = ResolveMessage(tooLowMessage);
         tooHighMessage = ResolveMessage(tooHighMessage);
 
+        if (hourglassPlane == null && hourglassVideo != null) hourglassPlane = hourglassVideo.transform;
+        if (hourglassPlane != null)
+        {
+            planeStartRot = hourglassPlane.rotation;
+            planeStartPos = hourglassPlane.position;
+            flipCenter = FindPictureCenter();
+        }
+
         HideHourglassUntilReady();
 
         if (useIntro && resetZone != null) EnterIntro();
@@ -138,6 +162,13 @@ public class BarTimer : MonoBehaviour
         {
             hourglassWait += Time.unscaledDeltaTime;
             if (hourglassWait > 2f) ShowHourglass();
+        }
+
+        // Safety net: never leave the hourglass turned over for more than half a second.
+        if (waitingForUpright)
+        {
+            uprightWait += Time.unscaledDeltaTime;
+            if (uprightWait > 0.5f) FinishUpright();
         }
 
         if (inIntro)
@@ -183,7 +214,98 @@ public class BarTimer : MonoBehaviour
     // appears doesn't count: they have to leave it first, then walk back in.
     void UpdateZoneReset()
     {
-        if (ZoneHoldCompleted()) ResetTimer();
+        bool holdDone = ZoneHoldCompleted();
+        UpdateFlip();
+        if (holdDone) ResetTimer();
+    }
+
+    // The hourglass turns over while the player stays in the zone, finishing exactly when the hold ends.
+    // If they step out early it turns back upright.
+    void UpdateFlip()
+    {
+        if (hourglassPlane == null) return;
+
+        float hold = Mathf.Max(0.01f, zoneHoldSeconds);
+        float target = Mathf.Clamp01(zoneTimer / hold);
+
+        if (target > flipProgress) flipProgress = target;
+        else flipProgress = Mathf.MoveTowards(flipProgress, target, 3f * Time.deltaTime / hold);
+
+        ApplyFlip(flipProgress);
+    }
+
+    void ApplyFlip(float progress)
+    {
+        if (hourglassPlane == null) return;
+
+        Camera cam = viewCamera != null ? viewCamera : Camera.main;
+        if (cam == null) return;
+
+        // Turn around the camera's viewing direction, so it spins in the picture whatever way the plane is oriented.
+        // (In Unity a positive turn looks counter-clockwise from the camera, so clockwise is negative.)
+        float angle = Mathf.SmoothStep(0f, 180f, progress) * (flipClockwise ? -1f : 1f);
+        Quaternion q = Quaternion.AngleAxis(angle, cam.transform.forward);
+
+        // Turn around the middle of the picture (not the object's pivot, which may be off-center).
+        hourglassPlane.rotation = q * planeStartRot;
+        Vector3 center = flipCenter
+                       + cam.transform.right * pictureCenterOffset.x
+                       + cam.transform.up * pictureCenterOffset.y;
+        hourglassPlane.position = center + q * (planeStartPos - center);
+    }
+
+    void RestoreFlip()
+    {
+        flipProgress = 0f;
+        if (hourglassPlane != null)
+        {
+            hourglassPlane.rotation = planeStartRot;
+            hourglassPlane.position = planeStartPos;
+        }
+    }
+
+    // World-space middle of the hourglass picture. A plane imported from another program often has its
+    // pivot off to one side, so turning around the pivot would make the picture swing sideways.
+    Vector3 FindPictureCenter()
+    {
+        MeshFilter mf = hourglassPlane.GetComponentInChildren<MeshFilter>();
+        if (mf != null && mf.sharedMesh != null)
+            return mf.transform.TransformPoint(mf.sharedMesh.bounds.center);
+
+        Renderer r = hourglassPlane.GetComponentInChildren<Renderer>();
+        if (r != null && r.bounds.size.sqrMagnitude > 0f)
+            return r.bounds.center;
+
+        return hourglassPlane.position;
+    }
+
+    void BeginWaitForUpright()
+    {
+        waitingForUpright = true;
+        uprightWait = 0f;
+        hourglassVideo.sendFrameReadyEvents = true;
+        hourglassVideo.frameReady -= OnUprightFrameReady;
+        hourglassVideo.frameReady += OnUprightFrameReady;
+    }
+
+    void OnUprightFrameReady(VideoPlayer vp, long frameIdx)
+    {
+        if (frameIdx > 5) return;   // ignore a stale frame from the end of the clip
+        FinishUpright();
+    }
+
+    // The video now shows its first frame: turn the plane upright in the same instant.
+    void FinishUpright()
+    {
+        if (!waitingForUpright) return;
+        waitingForUpright = false;
+        RestoreFlip();
+
+        if (hourglassVideo != null)
+        {
+            hourglassVideo.frameReady -= OnUprightFrameReady;
+            hourglassVideo.sendFrameReadyEvents = waitingForHourglass;
+        }
     }
 
     // True once the player has been outside the zone, then stepped in and stayed for Zone Hold Seconds.
@@ -397,6 +519,10 @@ public class BarTimer : MonoBehaviour
         finished = false;
         resultShowing = false;
         HideMessages();
+        // If the hourglass is turned over, keep it turned until the video has swapped to its first frame,
+        // then turn it upright in that same instant. Turning it upright first would flash the old last frame.
+        bool holdFlip = hourglassVideo != null && hourglassVideo.isPrepared && flipProgress > 0.01f;
+        if (!holdFlip) RestoreFlip();
 
         if (movePlatformOnReset)
         {
@@ -418,6 +544,7 @@ public class BarTimer : MonoBehaviour
             {
                 hourglassVideo.time = 0;
                 hourglassVideo.Play();
+                if (holdFlip) BeginWaitForUpright();
             }
             else
             {
