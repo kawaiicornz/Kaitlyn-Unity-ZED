@@ -400,7 +400,7 @@ Transform:
   m_GameObject: {fileID: 657510192}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 2.346, y: -0.347, z: -3.07}
+  m_LocalPosition: {x: 4.26, y: -0.347, z: -3.07}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -837,8 +837,12 @@ MonoBehaviour:
   arrowDistance: 0.3
   arrowCycleSeconds: 2
   resetZone: {fileID: 1698331865}
-  player: {fileID: 657510193}
+  player: {fileID: 0}
   zoneHoldSeconds: 1
+  useFloorCalibration: 1
+  floorTracker: {fileID: 0}
+  floorSquareCenter: {x: 0.26, y: 0.75}
+  floorSquareSize: {x: 0.7, y: 0.7}
   hourglassPlane: {fileID: 0}
   viewCamera: {fileID: 0}
   flipClockwise: 1
@@ -1779,6 +1783,57 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 29604ae8819b18944a6cf09c6e2c3e44, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CountdownOnTouchMouse
+--- !u!1 &1534382924
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1534382926}
+  - component: {fileID: 1534382925}
+  m_Layer: 0
+  m_Name: FloorTracker
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1534382925
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1534382924}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec8d807ea34332a4e920d32c0700c6a6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FloorTracker
+  playerTag: Player
+  trackedPoint: 0
+  filterSmoothTime: 0.12
+  useCalibration: 1
+  calibrationLoaded: 0
+  liveFloorPosition: {x: 0, y: 0}
+  trackingSource: no tracked person
+--- !u!4 &1534382926
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1534382924}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.67127, y: 1.39734, z: -0.39257}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &1604490393 stripped
 BoxCollider:
   m_CorrespondingSourceObject: {fileID: 936787447521337049, guid: 5fe2d034af8dc834eb9fd40edfa50711, type: 3}
@@ -2511,3 +2566,4 @@ SceneRoots:
   - {fileID: 858454540}
   - {fileID: 1698331865}
   - {fileID: 955616494}
+  - {fileID: 1534382926}

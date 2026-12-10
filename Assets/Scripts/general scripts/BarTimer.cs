@@ -54,6 +54,12 @@ public class BarTimer : MonoBehaviour
     bool zoneArmed;                        // true once the player has been outside the zone since the message appeared
     float zoneTimer;
 
+    [Header("Floor calibration (used when Player is empty and a calibration file exists)")]
+    public bool useFloorCalibration = true;
+    public FloorTracker floorTracker;                                      // leave empty to find the FloorTracker in the scene
+    public Vector2 floorSquareCenter = new Vector2(0.26f, 0.75f);          // start square center on the floor (meters)
+    public Vector2 floorSquareSize = new Vector2(0.7f, 0.7f);              // start square size on the floor (meters)
+
     [Header("Hourglass flip (during the zone hold)")]
     public Transform hourglassPlane;       // the plane to flip; leave empty to use the Hourglass Video's object
     public Camera viewCamera;              // the camera the flip is seen from; leave empty to use the Main Camera
@@ -137,7 +143,7 @@ public class BarTimer : MonoBehaviour
 
         HideHourglassUntilReady();
 
-        if (useIntro && resetZone != null) EnterIntro();
+        if (useIntro && ZoneActive()) EnterIntro();
         else ResetTimer();
     }
 
@@ -185,7 +191,7 @@ public class BarTimer : MonoBehaviour
         // A result is on screen: count down, then start a new round.
         if (resultShowing)
         {
-            if (resetZone != null)
+            if (ZoneActive())
             {
                 UpdateZoneReset();
             }
@@ -311,10 +317,20 @@ public class BarTimer : MonoBehaviour
     // True once the player has been outside the zone, then stepped in and stayed for Zone Hold Seconds.
     bool ZoneHoldCompleted()
     {
-        Transform p = player != null ? player : (ball != null ? ball.CurrentTarget : null);
-        if (p == null) return false;
+        bool inside;
+        if (UseFloorZone())
+        {
+            if (!floorTracker.HasPlayer) return false;
+            inside = IsInsideFloorSquare(floorTracker.FloorPosition);
+        }
+        else
+        {
+            Transform p = player != null ? player : (ball != null ? ball.CurrentTarget : null);
+            if (p == null) return false;
+            inside = IsInsideZone(p.position);
+        }
 
-        if (!IsInsideZone(p.position))
+        if (!inside)
         {
             zoneArmed = true;
             zoneTimer = 0f;
@@ -460,6 +476,28 @@ public class BarTimer : MonoBehaviour
         vp.time = 0;
         vp.Play();
         vp.Pause();
+    }
+
+    // True when the start square is checked in calibrated floor coordinates.
+    // An explicitly assigned Player object still takes priority and uses the old scene-cube check.
+    bool UseFloorZone()
+    {
+        if (!Application.isPlaying || !useFloorCalibration || player != null) return false;
+
+        if (floorTracker == null) floorTracker = FindFirstObjectByType<FloorTracker>();
+        return floorTracker != null && floorTracker.IsCalibrated;
+    }
+
+    // A start/reset zone exists if there is either a scene cube or a calibrated floor square.
+    bool ZoneActive()
+    {
+        return resetZone != null || UseFloorZone();
+    }
+
+    bool IsInsideFloorSquare(Vector2 floorPos)
+    {
+        return Mathf.Abs(floorPos.x - floorSquareCenter.x) <= floorSquareSize.x * 0.5f &&
+               Mathf.Abs(floorPos.y - floorSquareCenter.y) <= floorSquareSize.y * 0.5f;
     }
 
     // Checks x and z only (the zone is a square on the floor; height is ignored).
