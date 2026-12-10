@@ -841,15 +841,15 @@ MonoBehaviour:
   zoneHoldSeconds: 1
   useFloorCalibration: 1
   floorTracker: {fileID: 0}
-  floorSquareCenter: {x: 0.26, y: 0.75}
-  floorSquareSize: {x: 0.7, y: 0.7}
+  floorSquareCenter: {x: -1.204, y: 0.6158}
+  floorSquareSize: {x: 1, y: 1}
   hourglassPlane: {fileID: 0}
   viewCamera: {fileID: 0}
   flipClockwise: 1
   pictureCenterOffset: {x: 0.008, y: 0.008}
   platformRoot: {fileID: 0}
   platformMinX: -1
-  platformMaxX: 1.8
+  platformMaxX: 1
   allowSpaceReset: 0
   fullColor: {r: 0, g: 1, b: 0, a: 1}
   emptyColor: {r: 1, g: 0, b: 0, a: 1}
@@ -1247,8 +1247,10 @@ MonoBehaviour:
   findPlayerByTag: 1
   playerTag: Player
   targetSmoothTime: 0.1
-  zAtTopOfRamp: -4
-  zAtBottomOfRamp: -1.1
+  useFloorCalibration: 1
+  floorTracker: {fileID: 1534382925}
+  zAtTopOfRamp: -1.41
+  zAtBottomOfRamp: 0.7
   rampTop: {x: 2.091, y: 2.119}
   rampBottom: {x: 1.469, y: 1.111}
   ledgeEdgeX: 1.4073
@@ -1815,6 +1817,7 @@ MonoBehaviour:
   playerTag: Player
   trackedPoint: 1
   filterSmoothTime: 0.12
+  faceOpposite: 1
   useCalibration: 1
   calibrationLoaded: 0
   liveFloorPosition: {x: 0, y: 0}
@@ -2395,13 +2398,12 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7988838580408814709, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
-      propertyPath: m_AdditionalShaderChannelsFlag
-      value: 25
+    - target: {fileID: 7988838580658384407, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: -298
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects:
-    - {fileID: 7988838580408814698, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+    m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}

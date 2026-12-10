@@ -2,7 +2,9 @@ using UnityEngine;
 
 /// <summary>
 /// Ball behaviour in two modes:
-///  1) Following: the ball sits on the ramp at a position set by the target's Z (Edit + Play mode).
+///  1) Following: the ball sits on the ramp at a position set by how far forward the
+///     person is standing (Edit + Play mode). With a floor calibration loaded, that
+///     distance is the Y of FloorTracker.FloorPosition. Otherwise it is the target's Z.
 ///  2) Launched (Play mode only): the ball rolls down the ramp from where it is, accelerating under
 ///     gravity from rest, crosses a flat ledge at constant speed, leaves the ledge edge horizontally
 ///     as a projectile, then lands on the platform (rolls with friction) or on the floor (the
@@ -10,6 +12,7 @@ using UnityEngine;
 /// BarTimer calls Launch() when the countdown ends and ResetBall() when it restarts.
 /// </summary>
 [ExecuteAlways]
+[DefaultExecutionOrder(200)] // after FloorTracker writes this frame's floor position
 public class RampBallController : MonoBehaviour
 {
     [Header("Target (drag the temporary object here)")]
@@ -18,11 +21,17 @@ public class RampBallController : MonoBehaviour
     [Header("Body tracking (used when Target is empty)")]
     public bool findPlayerByTag = true;    // follow the object tagged below (e.g. the ZED-tracked player)
     public string playerTag = "Player";
-    public float targetSmoothTime = 0.1f;  // seconds of smoothing on the tracked Z (0 = none); Play mode only
+    public float targetSmoothTime = 0.1f;  // seconds of smoothing on the tracked depth (0 = none); Play mode only
 
-    [Header("Target Z range")]
-    public float zAtTopOfRamp = -4f;       // target z when ball is at the top
-    public float zAtBottomOfRamp = -1.1f;  // target z when ball is at the bottom
+    [Header("Floor depth (used when a calibration is loaded)")]
+    public bool useFloorCalibration = true;
+    public FloorTracker floorTracker;      // leave empty to find the FloorTracker in the scene
+
+    [Header("Depth range")]
+    [Tooltip("Live Floor Position Y that puts the ball at the top. Farthest you can stand from the wall.")]
+    public float zAtTopOfRamp = -1.41f;
+    [Tooltip("Live Floor Position Y that puts the ball at the bottom. Reached while standing close to the wall, before the absolute closest reading.")]
+    public float zAtBottomOfRamp = 0.7f;
 
     [Header("Ramp endpoints (world space, x/y only)")]
     public Vector2 rampTop = new Vector2(2.694f, 1.639f);
@@ -255,13 +264,9 @@ public class RampBallController : MonoBehaviour
 
     void Update()
     {
-        if (state == State.Following)
-        {
-            ResolveTarget();
-            if (activeTarget == null) return;   // nobody tracked: the ball just holds its position
-            Follow();
-        }
-        else if (Application.isPlaying)
+        if (state == State.Following) return;   // placed in LateUpdate, after the floor position is written
+
+        if (Application.isPlaying)
         {
             Simulate(Time.deltaTime);
         }
@@ -271,30 +276,69 @@ public class RampBallController : MonoBehaviour
             return;
         }
 
+        ApplyRoll();
+    }
+
+    void LateUpdate()
+    {
+        if (state != State.Following) return;
+
+        float depth;
+        if (!TryGetDepth(out depth)) return;   // nobody tracked: the ball just holds its position
+        Follow(depth);
+        ApplyRoll();
+    }
+
+    void ApplyRoll()
+    {
         float angleDeg = rollRad * Mathf.Rad2Deg;
         if (invertRoll) angleDeg = -angleDeg;
         transform.rotation = Quaternion.Euler(0f, 0f, angleDeg) * Quaternion.Euler(baseEulerRotation);
     }
 
-    void Follow()
+    // Calibrated floor depth (the Y of Live Floor Position) while a calibration is loaded.
+    // Otherwise the followed object's world Z, which is what the old mouse target used.
+    bool TryGetDepth(out float depth)
     {
-        // 0 = top of ramp, 1 = bottom. InverseLerp clamps at the ends.
-        float z = activeTarget.position.z;
+        depth = 0f;
 
-        // Smooth out jitter from body tracking (Play mode only, so dragging in Edit mode stays direct).
-        if (Application.isPlaying && targetSmoothTime > 0f)
+        if (Application.isPlaying && useFloorCalibration)
+        {
+            if (floorTracker == null) floorTracker = FindAnyObjectByType<FloorTracker>();
+            if (floorTracker != null && floorTracker.IsCalibrated)
+            {
+                if (!floorTracker.HasPlayer) return false;
+                depth = floorTracker.FloorPosition.y;
+                return true;
+            }
+        }
+
+        ResolveTarget();
+        if (activeTarget == null) return false;
+        depth = activeTarget.position.z;
+        return true;
+    }
+
+    void Follow(float depth)
+    {
+        // The floor tracker already smooths. A second pass lags behind Live Floor Position and
+        // stops the ball short of the bottom when you are close to the wall.
+        bool floorDriven = Application.isPlaying && useFloorCalibration
+            && floorTracker != null && floorTracker.IsCalibrated;
+        if (Application.isPlaying && targetSmoothTime > 0f && !floorDriven)
         {
             if (!smoothedInit)
             {
-                smoothedZ = z;
+                smoothedZ = depth;
                 zVelocity = 0f;
                 smoothedInit = true;
             }
-            smoothedZ = Mathf.SmoothDamp(smoothedZ, z, ref zVelocity, targetSmoothTime);
-            z = smoothedZ;
+            smoothedZ = Mathf.SmoothDamp(smoothedZ, depth, ref zVelocity, targetSmoothTime);
+            depth = smoothedZ;
         }
 
-        float t = Mathf.InverseLerp(zAtTopOfRamp, zAtBottomOfRamp, z);
+        // 0 = top of ramp, 1 = bottom. InverseLerp clamps at the ends.
+        float t = Mathf.InverseLerp(zAtTopOfRamp, zAtBottomOfRamp, depth);
         Vector2 xy = Vector2.Lerp(rampTop, rampBottom, t);
         Vector3 p = transform.position;
         p.x = xy.x;

@@ -8,10 +8,10 @@ using UnityEngine.InputSystem;
 #endif
 
 /// <summary>
-/// Calibration scene controller. Shows a grid of dots on the floor (through a top-down projector
-/// camera). The person stands still on each lit dot in turn; the tracked position of their feet is
-/// recorded automatically. When all dots are done, a mapping from ZED coordinates to the floor is
-/// fitted and saved, and a dot follows the person to prove it works.
+/// Calibration scene controller. Shows four dots, one at each corner of the projected floor.
+/// The person stands still on each lit dot in turn; the tracked pelvis position is recorded
+/// automatically. When all four are done, a similarity mapping from ZED coordinates to the floor
+/// is fitted and saved, and a dot follows the person to prove it works.
 /// </summary>
 public class FloorCalibrationManager : MonoBehaviour
 {
@@ -23,24 +23,27 @@ public class FloorCalibrationManager : MonoBehaviour
     public float areaWidth = 5.7404f;       // x: length of the projected area
     public float areaDepth = 3.2258f;       // z: depth of the projected area
 
-    [Header("Dot grid")]
-    public int columns = 5;
-    public int rows = 4;
-    public float edgeMargin = 0.35f;        // keeps the outer dots away from the edge of the projection
+    [Header("Corner dots")]
+    public float edgeMargin = 0.35f;        // keeps each corner dot this far inside the projection, in meters
     public float dotDiameter = 0.2f;
 
     [Header("Automatic capture")]
     public float holdSeconds = 2f;          // how long the person must stand still on a dot
-    public float stillRadius = 0.08f;       // movement allowed while "standing still" (meters)
+    public float stillRadius = 0.08f;       // movement allowed while "standing still" (meters). The anchor does not follow them.
     public float minMoveBetweenDots = 0.4f; // must walk this far from the last dot before the next capture starts
     public float glitchGraceSeconds = 0.6f; // tracking glitches shorter than this don't restart the hold timer
+    public float maxSteadyMeters = 0.05f;   // reject a hold that wobbles more than this
+    public float onDotRadius = 0.4f;        // once a fit exists, the person must be this close to the lit dot
+    public float maxSaveErrorMeters = 0.1f; // a finished fit worse than this is not written to disk
 
     [Header("Tracking")]
     public string playerTag = "Player";
     public string dotLayerName = "Calibration"; // optional layer, so the projector camera shows only the dots
 
     public enum TrackedPoint { Feet, Hips }
-    public TrackedPoint trackedPoint = TrackedPoint.Feet;  // Hips is steadier if the foot joints are very jittery
+    public TrackedPoint trackedPoint = TrackedPoint.Hips;  // pelvis. On a Mixamo rig that bone is named Hips.
+    [Tooltip("Turns the pelvis 180 degrees around the ZED camera. Must match Face Opposite on Floor Tracker. Leave the ZED object's own rotation at 0.")]
+    public bool faceOpposite = true;
     public float filterSmoothTime = 0.12f;                 // smoothing of the tracked position in seconds (0 = none)
 
     [Header("After calibration")]
@@ -96,6 +99,7 @@ public class FloorCalibrationManager : MonoBehaviour
     FloorCalibrationData data;
     bool fitOk;
     string savedMessage = "";
+    string captureNote = "";
 
     // Tracking
     GameObject cachedPlayer;
@@ -144,22 +148,21 @@ public class FloorCalibrationManager : MonoBehaviour
         float z0 = -areaDepth * 0.5f + edgeMargin;
         float z1 = areaDepth * 0.5f - edgeMargin;
 
-        // Row by row, snaking back and forth so there is never a long walk between dots.
-        for (int r = 0; r < rows; r++)
+        // One dot at each corner, in a loop, so each walk is along an edge.
+        Vector2[] corners =
         {
-            for (int k = 0; k < columns; k++)
-            {
-                int c = (r % 2 == 0) ? k : (columns - 1 - k);
-                float fx = columns > 1 ? (float)c / (columns - 1) : 0.5f;
-                float fz = rows > 1 ? (float)r / (rows - 1) : 0.5f;
-                Vector2 pos = new Vector2(Mathf.Lerp(x0, x1, fx), Mathf.Lerp(z0, z1, fz));
-
-                Dot d = new Dot();
-                d.floorPos = pos;
-                d.mat = new Material(Shader.Find("Sprites/Default"));
-                d.tf = MakeDisc("Dot " + (dots.Count + 1), pos, dotDiameter, d.mat, layer);
-                dots.Add(d);
-            }
+            new Vector2(x0, z0),
+            new Vector2(x1, z0),
+            new Vector2(x1, z1),
+            new Vector2(x0, z1),
+        };
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Dot d = new Dot();
+            d.floorPos = corners[i];
+            d.mat = new Material(Shader.Find("Sprites/Default"));
+            d.tf = MakeDisc("Dot " + (i + 1), corners[i], dotDiameter, d.mat, layer);
+            dots.Add(d);
         }
     }
 
@@ -239,15 +242,26 @@ public class FloorCalibrationManager : MonoBehaviour
             }
         }
 
+        // Once a few dots have produced a steady fit, ignore stillness that is not on the lit dot.
+        if (fitOk && data != null && data.pointCount >= 3 && data.meanErrorMeters <= 0.15f)
+        {
+            float away = Vector2.Distance(data.Map(trackedNow), dots[current].floorPos);
+            if (away > onDotRadius)
+            {
+                captureNote = "Stand on the yellow dot (" + (away * 100f).ToString("0") + " cm away)";
+                ResetAttempt();
+                return;
+            }
+        }
+
         if (!attemptActive) StartAttempt(trackedNow);
 
         if (Vector2.Distance(trackedNow, attemptAnchor) <= stillRadius)
         {
-            // Standing still: the hold timer runs and the reference point follows slowly.
+            // Standing still. The anchor stays where the hold started, so walking does not count.
             outlierTime = 0f;
             attemptTime += Time.deltaTime;
             samples.Add(trackedNow);
-            attemptAnchor = Vector2.Lerp(attemptAnchor, trackedNow, 0.1f);
         }
         else
         {
@@ -269,10 +283,19 @@ public class FloorCalibrationManager : MonoBehaviour
         float sq = 0f;
         foreach (Vector2 s in samples) sq += (s - mean).sqrMagnitude;
 
+        float stability = Mathf.Sqrt(sq / samples.Count);
+        if (stability > maxSteadyMeters)
+        {
+            captureNote = "Too much sway (\u00b1" + (stability * 100f).ToString("0.0") + " cm). Stand still on the dot.";
+            ResetAttempt();
+            return;
+        }
+
         Dot d = dots[current];
         d.tracked = mean;
-        d.stability = Mathf.Sqrt(sq / samples.Count);
+        d.stability = stability;
         d.done = true;
+        captureNote = "";
 
         lastRecorded = mean;
         needsMove = true;
@@ -357,15 +380,16 @@ public class FloorCalibrationManager : MonoBehaviour
 
         doneCount = tr.Count;
         fitOk = false;
-        if (tr.Count < 4) return;
+        if (tr.Count < 2) return;
 
         double[] h;
-        bool hom;
-        if (!FloorCalibrationSolver.Fit(tr, fl, out h, out hom)) return;
+        string model;
+        if (!FloorCalibrationSolver.Fit(tr, fl, out h, out model)) return;
 
         data = new FloorCalibrationData();
         data.h = h;
-        data.usedHomography = hom;
+        data.model = model;
+        data.usedHomography = false;
         data.areaWidth = areaWidth;
         data.areaDepth = areaDepth;
         data.pointCount = tr.Count;
@@ -387,6 +411,13 @@ public class FloorCalibrationManager : MonoBehaviour
     void Complete()
     {
         complete = true;
+        if (fitOk && data.meanErrorMeters > maxSaveErrorMeters)
+        {
+            savedMessage = "Not saved. Mean error " + (data.meanErrorMeters * 100f).ToString("0.0")
+                + " cm is above " + (maxSaveErrorMeters * 100f).ToString("0") + " cm.";
+            return;
+        }
+
         if (fitOk && saveOnComplete)
         {
             try
@@ -470,13 +501,16 @@ public class FloorCalibrationManager : MonoBehaviour
             if (!haveNow) sb.AppendLine("Waiting for a tracked person...");
             else if (needsMove) sb.AppendLine("Dot " + (current + 1) + ": walk to the lit dot");
             else sb.AppendLine("Dot " + (current + 1) + ": stand still on it  " + attemptTime.ToString("0.0") + " / " + holdSeconds.ToString("0.0") + " s");
+            if (captureNote.Length > 0) sb.AppendLine(captureNote);
         }
 
         sb.AppendLine("Tracking: " + footSource);
 
         if (fitOk)
         {
-            string kind = data.usedHomography ? "perspective (homography)" : "affine";
+            string kind = string.IsNullOrEmpty(data.model)
+                ? (data.usedHomography ? "perspective (homography)" : "affine")
+                : data.model;
             sb.AppendLine("Fit: " + kind + " from " + data.pointCount + " dots");
             sb.AppendLine("Mean error: " + (data.meanErrorMeters * 100f).ToString("0.0") + " cm   Max error: " + (data.maxErrorMeters * 100f).ToString("0.0") + " cm   (" + Rating(data.meanErrorMeters) + ")");
 
@@ -494,7 +528,7 @@ public class FloorCalibrationManager : MonoBehaviour
         }
         else
         {
-            sb.AppendLine("Fit: needs 4+ dots spread across the floor");
+            sb.AppendLine("Fit: needs 2+ dots spread across the floor");
         }
 
         int last = LastDoneIndex();
@@ -522,7 +556,7 @@ public class FloorCalibrationManager : MonoBehaviour
                 sb.AppendLine("WARNING: screen aspect " + projectorCamera.aspect.ToString("0.00") + " should be " + want.ToString("0.00") + " to match the floor");
         }
 
-        sb.AppendLine("Keys: R redo last dot | C clear all | F finish early (6+ dots)");
+        sb.AppendLine("Keys: R redo last dot | C clear all");
         statusText.text = sb.ToString();
     }
 
@@ -629,32 +663,40 @@ public class FloorCalibrationManager : MonoBehaviour
     {
         xz = Vector2.zero;
 
-        if (cachedPlayer != null && !cachedPlayer.activeInHierarchy) cachedPlayer = null;
-
-        if (cachedPlayer == null)
+        Vector3 zedPelvis;
+        if (FloorBodyPoint.TryReadZedPelvis(out zedPelvis, out footSource))
         {
-            GameObject p = null;
-            try { p = GameObject.FindWithTag(playerTag); }
-            catch (UnityException) { /* tag does not exist in this project */ }
-
-            if (p == null)
+            if (faceOpposite)
             {
-                footSource = "no tracked person";
-                feet.Clear();
+                Vector3 turned = FloorFacing.TurnAround(zedPelvis, FloorFacing.Pivot());
+                turned.y = zedPelvis.y;
+                zedPelvis = turned;
+            }
+            xz = new Vector2(zedPelvis.x, zedPelvis.z);
+            return true;
+        }
+
+        if (cachedPlayer != null && !cachedPlayer.activeInHierarchy)
+        {
+            cachedPlayer = null;
+            feet.Clear();
+        }
+
+        if (feet.Count == 0 && Time.time >= nextFeetScan)
+        {
+            GameObject body;
+            if (!FloorBodyPoint.TryFindTagged(playerTag, trackedPoint == TrackedPoint.Hips, feet, out footSource, out body))
+            {
+                cachedPlayer = null;
+                nextFeetScan = Time.time + 0.5f;
                 return false;
             }
 
-            cachedPlayer = p;
-            FindFeet(p);
+            cachedPlayer = body;
             nextFeetScan = Time.time + 1f;
         }
 
-        // The skeleton may be built a moment after the avatar appears, so look again briefly.
-        if (feet.Count == 0 && Time.time >= nextFeetScan)
-        {
-            FindFeet(cachedPlayer);
-            nextFeetScan = Time.time + 1f;
-        }
+        if (cachedPlayer == null) return false;
 
         Vector3 sum = Vector3.zero;
         int n = 0;
@@ -666,73 +708,21 @@ public class FloorCalibrationManager : MonoBehaviour
         }
         if (n == 0)
         {
-            sum = cachedPlayer.transform.position;
-            n = 1;
+            feet.Clear();
+            cachedPlayer = null;
+            nextFeetScan = 0f;
+            return false;
         }
 
         sum /= n;
+        if (faceOpposite)
+        {
+            Vector3 turned = FloorFacing.TurnAround(sum, FloorFacing.Pivot());
+            turned.y = sum.y;
+            sum = turned;
+        }
         xz = new Vector2(sum.x, sum.z);
         return true;
     }
 
-    void FindFeet(GameObject player)
-    {
-        feet.Clear();
-
-        // Optional: track the hips instead of the feet (steadier when the foot joints jitter a lot).
-        if (trackedPoint == TrackedPoint.Hips)
-        {
-            Animator hipAnim = player.GetComponentInChildren<Animator>();
-            if (hipAnim != null && hipAnim.isHuman)
-            {
-                Transform hips = hipAnim.GetBoneTransform(HumanBodyBones.Hips);
-                if (hips != null)
-                {
-                    feet.Add(hips);
-                    footSource = "hip bone";
-                    return;
-                }
-            }
-
-            foreach (Transform t in player.GetComponentsInChildren<Transform>())
-            {
-                string n = t.name.ToLowerInvariant();
-                if (n.Contains("pelvis") || n.Contains("hip")) feet.Add(t);
-            }
-            if (feet.Count > 0)
-            {
-                footSource = "joints named hip/pelvis (" + feet.Count + ")";
-                return;
-            }
-        }
-
-        // 1) Humanoid avatar: use the real foot bones.
-        Animator anim = player.GetComponentInChildren<Animator>();
-        if (anim != null && anim.isHuman)
-        {
-            Transform l = anim.GetBoneTransform(HumanBodyBones.LeftFoot);
-            Transform r = anim.GetBoneTransform(HumanBodyBones.RightFoot);
-            if (l != null) feet.Add(l);
-            if (r != null) feet.Add(r);
-            if (feet.Count > 0)
-            {
-                footSource = "foot bones (" + feet.Count + ")";
-                return;
-            }
-        }
-
-        // 2) Otherwise look for joints with "foot" (then "ankle") in their name.
-        Transform[] all = player.GetComponentsInChildren<Transform>();
-        foreach (Transform t in all)
-            if (t.name.ToLowerInvariant().Contains("foot")) feet.Add(t);
-
-        if (feet.Count == 0)
-        {
-            foreach (Transform t in all)
-                if (t.name.ToLowerInvariant().Contains("ankle")) feet.Add(t);
-        }
-
-        if (feet.Count > 0) footSource = "joints named foot/ankle (" + feet.Count + ")";
-        else footSource = "Player root (no foot joints found)";
-    }
 }

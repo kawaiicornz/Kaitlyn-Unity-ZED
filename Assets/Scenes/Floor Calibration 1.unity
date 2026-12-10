@@ -219,7 +219,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 156194562}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37325b1cf158e8a408afaab7c79a6668, type: 3}
   m_Name: 
@@ -228,14 +228,15 @@ MonoBehaviour:
   statusText: {fileID: 0}
   areaWidth: 5.7404
   areaDepth: 3.2258
-  columns: 5
-  rows: 4
   edgeMargin: 0.35
   dotDiameter: 0.2
   holdSeconds: 2
   stillRadius: 0.08
   minMoveBetweenDots: 0.4
   glitchGraceSeconds: 0.6
+  maxSteadyMeters: 0.05
+  onDotRadius: 0.4
+  maxSaveErrorMeters: 0.1
   playerTag: Player
   dotLayerName: Calibration
   trackedPoint: 0
@@ -301,6 +302,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: FPS
+      value: 15
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
       propertyPath: depthMode
       value: 1
       objectReference: {fileID: 0}
@@ -310,7 +315,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
       propertyPath: resolution
-      value: 4
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
       propertyPath: advancedPanelOpen
@@ -713,14 +718,15 @@ MonoBehaviour:
   statusText: {fileID: 1881609469}
   areaWidth: 5.7404
   areaDepth: 3.2258
-  columns: 5
-  rows: 4
   edgeMargin: 0.35
   dotDiameter: 0.2
   holdSeconds: 2
   stillRadius: 0.08
   minMoveBetweenDots: 0.4
   glitchGraceSeconds: 0.6
+  maxSteadyMeters: 0.05
+  onDotRadius: 0.4
+  maxSaveErrorMeters: 0.1
   playerTag: Player
   dotLayerName: Calibration
   trackedPoint: 1

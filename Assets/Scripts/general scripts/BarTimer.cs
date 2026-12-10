@@ -49,18 +49,18 @@ public class BarTimer : MonoBehaviour
     [Header("Reset zone (replaces the automatic reset after the message)")]
     public Transform resetZone;            // the flat cube marking the square on the floor (leave empty to use the timed reset)
     public Transform player;               // the temporary sphere / tracked player (leave empty to use the ball's Target)
-    public float zoneHoldSeconds = 1f;     // how long the player must stay in the zone before the round resets
+    public float zoneHoldSeconds = 1f;     // unused: entering the square now flips and resets on its own
 
     bool zoneArmed;                        // true once the player has been outside the zone since the message appeared
-    float zoneTimer;
+    bool flipCommitted;                    // true after they step in; the flip then finishes even if they leave
 
     [Header("Floor calibration (used when Player is empty and a calibration file exists)")]
     public bool useFloorCalibration = true;
     public FloorTracker floorTracker;                                      // leave empty to find the FloorTracker in the scene
-    public Vector2 floorSquareCenter = new Vector2(0.26f, 0.75f);          // start square center on the floor (meters)
-    public Vector2 floorSquareSize = new Vector2(0.7f, 0.7f);              // start square size on the floor (meters)
+    public Vector2 floorSquareCenter = new Vector2(-1.204f, 0.6158f);      // start square center on the floor (meters)
+    public Vector2 floorSquareSize = new Vector2(1f, 1f);                  // start square size on the floor (meters)
 
-    [Header("Hourglass flip (during the zone hold)")]
+    [Header("Hourglass flip (plays once they step into the square)")]
     public Transform hourglassPlane;       // the plane to flip; leave empty to use the Hourglass Video's object
     public Camera viewCamera;              // the camera the flip is seen from; leave empty to use the Main Camera
     public bool flipClockwise = true;      // direction as seen by the camera
@@ -78,8 +78,10 @@ public class BarTimer : MonoBehaviour
 
     [Header("Platform respawn (after a hit)")]
     public Transform platformRoot;         // optional: the object to move. Leave empty to move the ball's Platform collider object
-    public float platformMinX = -2.42f;    // random range for the platform's center x
-    public float platformMaxX = 1.8f;
+    [Tooltip("Smallest world X for the platform's center. Far end of the random range.")]
+    public float platformMinX = -1f;
+    [Tooltip("Largest world X for the platform's center. The platform's left edge is kept from passing the right end of the ramp.")]
+    public float platformMaxX = 1f;
 
     [Header("Testing")]
     public bool allowSpaceReset = false;   // tick to also reset with Space while testing
@@ -142,6 +144,7 @@ public class BarTimer : MonoBehaviour
         }
 
         HideHourglassUntilReady();
+        MovePlatformToRandomX();
 
         if (useIntro && ZoneActive()) EnterIntro();
         else ResetTimer();
@@ -216,27 +219,28 @@ public class BarTimer : MonoBehaviour
         }
     }
 
+    const float flipSeconds = 0.45f;      // how long the turn takes once they have stepped in
+
     // The player must step into the zone to start the next round. Standing in it when the result
-    // appears doesn't count: they have to leave it first, then walk back in.
+    // appears doesn't count: they have to leave it first, then walk back in. Once they step in,
+    // the hourglass turns over and the round resets even if they walk away.
     void UpdateZoneReset()
     {
-        bool holdDone = ZoneHoldCompleted();
+        if (ZoneEntered()) flipCommitted = true;
         UpdateFlip();
-        if (holdDone) ResetTimer();
+        if (flipCommitted && (hourglassPlane == null || flipProgress >= 1f))
+        {
+            flipCommitted = false;
+            ResetTimer();
+        }
     }
 
-    // The hourglass turns over while the player stays in the zone, finishing exactly when the hold ends.
-    // If they step out early it turns back upright.
+    // Turns the hourglass over after they step in. It does not turn back if they leave.
     void UpdateFlip()
     {
-        if (hourglassPlane == null) return;
+        if (!flipCommitted || hourglassPlane == null) return;
 
-        float hold = Mathf.Max(0.01f, zoneHoldSeconds);
-        float target = Mathf.Clamp01(zoneTimer / hold);
-
-        if (target > flipProgress) flipProgress = target;
-        else flipProgress = Mathf.MoveTowards(flipProgress, target, 3f * Time.deltaTime / hold);
-
+        flipProgress = Mathf.MoveTowards(flipProgress, 1f, Time.deltaTime / flipSeconds);
         ApplyFlip(flipProgress);
     }
 
@@ -314,33 +318,31 @@ public class BarTimer : MonoBehaviour
         }
     }
 
-    // True once the player has been outside the zone, then stepped in and stayed for Zone Hold Seconds.
-    bool ZoneHoldCompleted()
+    bool PlayerInsideZone()
     {
-        bool inside;
         if (UseFloorZone())
         {
             if (!floorTracker.HasPlayer) return false;
-            inside = IsInsideFloorSquare(floorTracker.FloorPosition);
-        }
-        else
-        {
-            Transform p = player != null ? player : (ball != null ? ball.CurrentTarget : null);
-            if (p == null) return false;
-            inside = IsInsideZone(p.position);
+            return IsInsideFloorSquare(floorTracker.FloorPosition);
         }
 
-        if (!inside)
+        Transform p = player != null ? player : (ball != null ? ball.CurrentTarget : null);
+        if (p == null) return false;
+        return IsInsideZone(p.position);
+    }
+
+    // True on the frame they step in, after having been outside. A flip already in progress is left alone.
+    bool ZoneEntered()
+    {
+        if (!PlayerInsideZone())
         {
-            zoneArmed = true;
-            zoneTimer = 0f;
+            if (!flipCommitted) zoneArmed = true;
             return false;
         }
 
-        if (!zoneArmed) return false;
-
-        zoneTimer += Time.deltaTime;
-        return zoneTimer >= zoneHoldSeconds;
+        if (!zoneArmed || flipCommitted) return false;
+        zoneArmed = false;
+        return true;
     }
 
     // ---------------------------------------------------------------- intro (before the game starts)
@@ -350,7 +352,7 @@ public class BarTimer : MonoBehaviour
         inIntro = true;
         introTimer = 0f;
         zoneArmed = false;
-        zoneTimer = 0f;
+        flipCommitted = false;
         elapsed = 0f;
         finished = false;
         resultShowing = false;
@@ -401,7 +403,7 @@ public class BarTimer : MonoBehaviour
             return;
         }
 
-        if (ZoneHoldCompleted()) BeginGame();
+        if (ZoneEntered()) BeginGame();
     }
 
     void BeginGame()
@@ -484,7 +486,7 @@ public class BarTimer : MonoBehaviour
     {
         if (!Application.isPlaying || !useFloorCalibration || player != null) return false;
 
-        if (floorTracker == null) floorTracker = FindFirstObjectByType<FloorTracker>();
+        if (floorTracker == null) floorTracker = FindAnyObjectByType<FloorTracker>();
         return floorTracker != null && floorTracker.IsCalibrated;
     }
 
@@ -541,7 +543,7 @@ public class BarTimer : MonoBehaviour
         resultShowing = true;
         resultTimer = messageSeconds;
         zoneArmed = false;
-        zoneTimer = 0f;
+        flipCommitted = false;
     }
 
     void HideMessages()
@@ -556,6 +558,7 @@ public class BarTimer : MonoBehaviour
         elapsed = 0f;
         finished = false;
         resultShowing = false;
+        flipCommitted = false;
         HideMessages();
         // If the hourglass is turned over, keep it turned until the video has swapped to its first frame,
         // then turn it upright in that same instant. Turning it upright first would flash the old last frame.
@@ -594,20 +597,34 @@ public class BarTimer : MonoBehaviour
         }
     }
 
-    // Moves the platform so its CENTER x is a random value in [platformMinX, platformMaxX].
-    // Only x changes; y and z stay as they are.
+    // Places the platform's center at a random x between Platform Min and Platform Max.
+    // The left edge is not allowed past the ramp's rightmost x.
     void MovePlatformToRandomX()
     {
         Transform root = platformRoot;
-        if (root == null && ball != null && ball.platform != null) root = ball.platform.transform;
+        Collider col = ball != null ? ball.platform : null;
+        if (root == null && col != null) root = col.transform;
         if (root == null) return;
 
-        float currentCenterX = (ball != null && ball.platform != null)
-            ? ball.platform.bounds.center.x
-            : root.position.x;
+        float half = col != null ? col.bounds.extents.x : 0f;
+        float currentCenterX = col != null ? col.bounds.center.x : root.position.x;
 
-        float newCenterX = Random.Range(platformMinX, platformMaxX);
+        float lo = Mathf.Min(platformMinX, platformMaxX);
+        float hi = Mathf.Max(platformMinX, platformMaxX);
+
+        float maxCenter = RampRightEdgeX() + half;
+        hi = Mathf.Min(hi, maxCenter);
+        lo = Mathf.Min(lo, hi);
+
+        float newCenterX = Random.Range(lo, hi);
         root.position += new Vector3(newCenterX - currentCenterX, 0f, 0f);
+    }
+
+    // Larger x is the right end of the ramp.
+    float RampRightEdgeX()
+    {
+        if (ball == null) return float.PositiveInfinity;
+        return Mathf.Max(ball.rampTop.x, ball.rampBottom.x);
     }
 
     void ApplyBar()
