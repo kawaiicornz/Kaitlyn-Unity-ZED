@@ -302,7 +302,59 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
       propertyPath: depthMode
-      value: 5
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: bodyFormat
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: resolution
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: advancedPanelOpen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: bodyTrackingModel
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: bodyTrackingMaxRange
+      value: 30
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: recordingFoldoutOpen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: camControlFoldoutOpen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: positionalTrackingMode
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: bodyTrackingFoldoutOpen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: streamingOutFoldoutOpen
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: spatialMappingFoldoutOpen
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: objectDetectionFoldoutOpen
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9180072375661865275, guid: d4bb52a6cbc121c4e8d49924c297c71f, type: 3}
+      propertyPath: bodyTrackingAllowReducedPrecisionInference
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -671,7 +723,7 @@ MonoBehaviour:
   glitchGraceSeconds: 0.6
   playerTag: Player
   dotLayerName: Calibration
-  trackedPoint: 0
+  trackedPoint: 1
   filterSmoothTime: 0.12
   saveOnComplete: 1
   followerDiameter: 0.25

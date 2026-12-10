@@ -1813,7 +1813,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FloorTracker
   playerTag: Player
-  trackedPoint: 0
+  trackedPoint: 1
   filterSmoothTime: 0.12
   useCalibration: 1
   calibrationLoaded: 0
